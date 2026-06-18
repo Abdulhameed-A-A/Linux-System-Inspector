@@ -39,78 +39,50 @@ public class SystemInspector {
         return runCommand("ip", "a");
     }
 
-    String formatKernelInfo(List<String> rawOutput, boolean isIncluded){
-        String[] fields = rawOutput.getFirst().split(" ");
-        StringBuilder report = new StringBuilder();
+    private record Kernel(String os, String kernel, String architecture){}
+    private record Memory(String memoryTotal, String memoryUsed, String freeMemory, String availableMemory, String swapTotal, String usedSwap, String freeSwap){}
+    private record Disk(String mainPartition, String totalSize, String usedSpace, String available, int usage, String status){}
+    private record Network(String ipAddress, String interfaceName, String status){}
 
-        if(isIncluded){
-            report.append("\n=== KERNEL INFO ===\n");
-        }
-        report.append("OS: ").append(fields[0]).append("\n");
-        report.append("Kernel: ").append(fields[2]).append("\n");
-        report.append("Architecture: ").append(fields[12]).append("\n");
+    Kernel parseKernelInfo(List<String> rawOutput){
+        String[] fields = rawOutput.getFirst().split("\\s+");
 
-        return report.toString();
+        //fields[0] - os, fields[1] - kernel, fields[2] - architecture
+        return new Kernel(fields[0], fields[2], fields[3]);
     }
 
-    String formatMemoryInfo(List<String> rawOutput, boolean isIncluded){
-        String[] ramField = rawOutput.get(1).split("\\s+");
-        String[] swapField = rawOutput.get(2).split("\\s+");
+    Memory parseMemoryInfo(List<String> rawOutput) {
+        String[] ramFields = rawOutput.get(1).split("\\s+");
+        String[] swapFields = rawOutput.get(2).split("\\s+");
 
-        StringBuilder report = new StringBuilder();
-
-        if(isIncluded){
-            report.append("\n=== MEMORY INFO ===\n");
-        }
-        report.append("\nRAM").append("\n");
-        report.append("Total Memory : ").append(ramField[1]).append("\n");
-        report.append("Used Memory  : ").append(ramField[2]).append("\n");
-        report.append("Free Memory  : ").append(ramField[3]).append("\n");
-        report.append("Available    : ").append(ramField[6]).append("\n");
-
-        report.append("\nSWAP").append("\n");
-        report.append("Total Swap : ").append(swapField[1]).append("\n");
-        report.append("Used Swap  : ").append(swapField[2]).append("\n");
-        report.append("Free Swap  : ").append(swapField[3]).append("\n");
-
-        return report.toString();
+        //rawFields[1] - Total Memory, rawFields[2] - Used Memory, rawFields[3] - Free Memory, rawFields[6] - Available Memory
+        //swapFields[1] - Total Swap, swapFields[2] - Used Swap, swapFields[3] - Free Swap
+        return new Memory(ramFields[1], ramFields[2], ramFields[3], ramFields[6], swapFields[1], swapFields[2], swapFields[3]);
     }
 
-    String formatDiskInfo(List<String> rawOutput, boolean isIncluded){
+    Disk parseDiskInfo(List<String> rawOutput, boolean isIncluded) {
         String[] mainPartitionField = rawOutput.get(2).trim().split("\\s+");
 
-        int percentageUsed = Integer.parseInt(mainPartitionField[4].substring(0, 1));
+        String mountPoint = mainPartitionField[mainPartitionField.length - 1];
+        int percentageUsed = Integer.parseInt(mainPartitionField[4].replace("%", ""));
         String status;
 
-        if (percentageUsed < 70){
+        if (percentageUsed < 70) {
             status = "HEALTHY";
-        } else if(percentageUsed > 70 && percentageUsed < 90) {
+        } else if (percentageUsed > 70 && percentageUsed < 90) {
             status = "WARNING";
         } else {
             status = "CRITICAL";
         }
 
-        StringBuilder report = new StringBuilder();
-
-        if(isIncluded){
-            report.append("\n=== DISK INFORMATION ===");
-        }
-        report.append("\nMain Partition (").append(mainPartitionField[5]).append(")\n");
-        report.append("Total Size : ").append(mainPartitionField[1]).append("\n");
-        report.append("Used Space : ").append(mainPartitionField[2]).append("\n");
-        report.append("Available  : ").append(mainPartitionField[3]).append("\n");
-        report.append("Usage      : ").append(percentageUsed).append("%\n");
-        report.append("Status     : ").append(status).append("\n");
-
-        return report.toString();
+        //mainPartitionField[1] - Total Size, mainPartitionField[2] - Used Space, mainPartitionField[3] - Available Space
+        return new Disk(mountPoint, mainPartitionField[1], mainPartitionField[2], mainPartitionField[3], percentageUsed, status);
     }
 
-    String formatNetworkInfo(List<String> rawOutput, boolean isIncluded){
-        StringBuilder report = new StringBuilder();
-
-        String ipAddress = null;
+    Network parseNetworkInfo(List<String> rawOutput, boolean isIncluded){
         String interfaceName = null;
-        String status = "DISCONNECTED";
+        String status = null;
+        String ip = null;
 
         for (String line : rawOutput){
             line = line.trim();
@@ -120,25 +92,89 @@ public class SystemInspector {
                 if(parts.length > 1){
                     interfaceName = parts[1].replace(":", "");
                 }
+
                 if(line.toLowerCase().contains("state up")){
                     status = "CONNECTED";
                 }
             }
 
-            if(line.startsWith("inet ") && !line.contains("127.0.0.1")) {
+            if(line.contains("inet ") && !line.contains("127.0.0.1")){
                 String[] parts = line.split("\\s+");
+
                 if(parts.length > 1){
-                    ipAddress = parts[1].split("/")[0];
+                    ip = parts[1].split("/")[0].trim();
                 }
             }
         }
 
+        if(status == null){
+            status = "UNKNOWN";
+        }
+
+        return new Network(ip, interfaceName, status);
+    }
+
+    String formatKernelInfo(Kernel parsedKernelInfo, boolean isIncluded){
+        StringBuilder report = new StringBuilder();
+
         if(isIncluded){
+            report.append("\n=== KERNEL INFO ===");
+        }
+
+        report.append("OS: ").append(parsedKernelInfo.os).append("\n");
+        report.append("Kernel: ").append(parsedKernelInfo.kernel).append("\n");
+        report.append("Architecture: ").append(parsedKernelInfo.architecture).append("\n");
+
+        return report.toString();
+    }
+
+    String formatMemoryInfo(Memory parsedMemoryInfo, boolean isIncluded){
+        StringBuilder report = new StringBuilder();
+
+        if(isIncluded){
+            report.append("\n=== MEMORY INFO ===\n");
+        }
+        report.append("\nRAM").append("\n");
+        report.append("Total Memory : ").append(parsedMemoryInfo.memoryTotal).append("\n");
+        report.append("Used Memory  : ").append(parsedMemoryInfo.memoryUsed).append("\n");
+        report.append("Free Memory  : ").append(parsedMemoryInfo.freeMemory).append("\n");
+        report.append("Available    : ").append(parsedMemoryInfo.availableMemory).append("\n");
+
+        report.append("\nSWAP").append("\n");
+        report.append("Total Swap : ").append(parsedMemoryInfo.swapTotal).append("\n");
+        report.append("Used Swap  : ").append(parsedMemoryInfo.usedSwap).append("\n");
+        report.append("Free Swap  : ").append(parsedMemoryInfo.freeSwap).append("\n");
+
+        return report.toString();
+    }
+
+    String formatDiskInfo(Disk parsedKernelInfo, boolean isIncluded){
+        StringBuilder report = new StringBuilder();
+
+        if (isIncluded){
+            report.append("\n=== DISK INFORMATION ===");
+        }
+
+        report.append("\n=== Main Partition (").append(parsedKernelInfo.mainPartition).append("\n");
+        report.append("Total Size : ").append(parsedKernelInfo.totalSize).append("\n");
+        report.append("Used Space : ").append(parsedKernelInfo.usedSpace).append("\n");
+        report.append("Available  : ").append(parsedKernelInfo.available).append("\n");
+        report.append("Usage      : ").append(parsedKernelInfo.usage).append("%\n");
+        report.append("Status     : ").append(parsedKernelInfo.status).append("\n");
+
+        return report.toString();
+    }
+
+    String formatNetworkInfo(Network parsedNetworkInfo, boolean isIncluded){
+        StringBuilder report = new StringBuilder();
+
+        if (isIncluded) {
             report.append("\n=== NETWORK INFO ===\n");
         }
-        report.append("Interface : ").append(interfaceName != null ? interfaceName : "Unknown").append("\n");
-        report.append("Status    : ").append(status).append("\n");
-        report.append("IPV4      : ").append(ipAddress != null ? ipAddress : "Not Assigned").append("\n");
+
+        report.append("Interface : ").append(parsedNetworkInfo.interfaceName != null ? parsedNetworkInfo.interfaceName : "Unknown").append("\n");
+        report.append("Status    : ").append(parsedNetworkInfo.status != null ? parsedNetworkInfo.status : "DISCONNECTED").append("\n");
+        report.append("IPV4      : ").append(parsedNetworkInfo.ipAddress != null ? parsedNetworkInfo.ipAddress : "Not Assigned").append("\n");
 
         return report.toString();
     }
@@ -153,17 +189,17 @@ public class SystemInspector {
                 
                 """);
 
-        report.append("[KERNEL]");
-        report.append(formatKernelInfo(getKernelInfo(), false)).append("\n");
+        report.append("[KERNEL]\n");
+        report.append(formatKernelInfo(parseKernelInfo(getKernelInfo()), false)).append("\n");
 
-        report.append("[MEMORY]");
-        report.append(formatMemoryInfo(getMemoryInfo(), false)).append("\n");
+        report.append("[MEMORY]\n");
+        report.append(formatMemoryInfo(parseMemoryInfo(getMemoryInfo()), false)).append("\n");
 
-        report.append("[DISK]");
-        report.append(formatDiskInfo(getMemoryInfo(), false)).append("\n");
+        report.append("[DISK]\n");
+        report.append(formatDiskInfo(parseDiskInfo(getDiskInfo(), false), false)).append("\n");
 
-        report.append("[NETWORK]");
-        report.append(formatNetworkInfo(getNetworkInfo(), false)).append("\n");
+        report.append("[NETWORK]\n");
+        report.append(formatNetworkInfo(parseNetworkInfo(getNetworkInfo(), false), false)).append("\n");
 
         return report.toString();
     }

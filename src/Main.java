@@ -20,28 +20,28 @@ void main() throws IOException {
         switch (choice) {
             case 1 -> {
                 try {
-                    IO.println(inspector.formatKernelInfo(inspector.getKernelInfo(), true));
+                    IO.println(inspector.formatKernelInfo(inspector.parseKernelInfo(inspector.getKernelInfo()), true));
                 } catch (IOException e) {
                     IO.println("Error running command: " + e.getMessage());
                 }
             }
             case 2 -> {
                 try {
-                    IO.println(inspector.formatMemoryInfo(inspector.getMemoryInfo(), true));
+                    IO.println(inspector.formatMemoryInfo(inspector.parseMemoryInfo(inspector.getMemoryInfo()), true));
                 } catch (IOException e){
                     IO.println("Error running command: " + e.getMessage());
                 }
             }
             case 3 -> {
                 try {
-                    IO.println(inspector.formatDiskInfo(inspector.getDiskInfo(), true));
+                    IO.println(inspector.formatDiskInfo(inspector.parseDiskInfo(inspector.getDiskInfo(), false), true));
                 } catch (IOException e){
                     IO.println("Error running command: " + e.getMessage());
                 }
             }
             case 4 -> {
                 try{
-                    IO.println(inspector.formatNetworkInfo(inspector.getNetworkInfo(), true));
+                    IO.println(inspector.formatNetworkInfo(inspector.parseNetworkInfo(inspector.getNetworkInfo(), false), true));
                 } catch (IOException e){
                     IO.println("Error running command: " + e.getMessage());
                 }
