@@ -1,0 +1,6 @@
+com/linuxinspector/Main.class
+com/linuxinspector/SystemInspector.class
+com/linuxinspector/SystemInspector$Memory.class
+com/linuxinspector/SystemInspector$Disk.class
+com/linuxinspector/SystemInspector$Kernel.class
+com/linuxinspector/SystemInspector$Network.class

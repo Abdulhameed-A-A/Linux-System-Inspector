@@ -49,13 +49,11 @@ public class SystemInspector {
             return new Kernel("Unknown", "Unknown", "Unknown");
         }
         String[] fields = rawOutput.getFirst().split("\\s+");
-        // Usually: Linux hostname kernel-version ... architecture
         String os = fields.length > 0 ? fields[0] : "Unknown";
         String kernel = fields.length > 2 ? fields[2] : "Unknown";
         String architecture = fields.length > 3 ? fields[3] : "Unknown";
-        // fallback for arch depending on uname -a output structure
         if (fields.length > 13) {
-            architecture = fields[fields.length - 2]; // Sometimes arch is at the end
+            architecture = fields[fields.length - 2];
         }
         return new Kernel(os, kernel, architecture);
     }
@@ -83,7 +81,6 @@ public class SystemInspector {
             return new Disk("Unknown", "0", "0", "0", 0, "UNKNOWN");
         }
 
-        // Find the root partition "/"
         String[] mainPartitionField = null;
         for (int i = 1; i < rawOutput.size(); i++) {
             String line = rawOutput.get(i).trim();
@@ -94,7 +91,6 @@ public class SystemInspector {
             }
         }
 
-        // Fallback to the first actual drive if "/" isn't found
         if (mainPartitionField == null && rawOutput.size() > 1) {
              mainPartitionField = rawOutput.get(1).trim().split("\\s+");
         }
@@ -133,12 +129,11 @@ public class SystemInspector {
         for (String line : rawOutput) {
             line = line.trim();
 
-            // Detect new interface block e.g., "2: eth0: <BROADCAST,MULTICAST,UP,LOWER_UP> ..."
             if (line.matches("^\\d+:\\s+\\w+:.+")) {
                 String[] parts = line.split(":");
                 if (parts.length >= 2) {
                     currentInterface = parts[1].trim();
-                    inInterfaceBlock = !currentInterface.equals("lo"); // Skip loopback
+                    inInterfaceBlock = !currentInterface.equals("lo");
                     
                     if (inInterfaceBlock) {
                         currentStatus = line.contains("state UP") ? "CONNECTED" : "DISCONNECTED";
@@ -152,7 +147,7 @@ public class SystemInspector {
                     interfaceName = currentInterface;
                     status = currentStatus;
                     ip = parts[1].split("/")[0].trim();
-                    break; // Found the primary active IP
+                    break;
                 }
             }
         }
